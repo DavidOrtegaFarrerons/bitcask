@@ -27,7 +27,7 @@ func TestPutRecord(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			before := uint32(time.Now().Unix())
 
-			record, err := Put(tt.key, tt.value)
+			record, err := Serialize(tt.key, tt.value)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -79,7 +79,7 @@ func TestPutRecord(t *testing.T) {
 func TestPutRejectsOversizedKey(t *testing.T) {
 	key := strings.Repeat("a", math.MaxUint16+1)
 
-	_, err := Put(key, "value")
+	_, err := Serialize(key, "value")
 
 	if err == nil {
 		t.Fatal("expected an error for oversized key")
@@ -87,7 +87,7 @@ func TestPutRejectsOversizedKey(t *testing.T) {
 }
 
 func TestPutCorruptionDetection(t *testing.T) {
-	record, err := Put("name", "David")
+	record, err := Serialize("name", "David")
 	if err != nil {
 		t.Fatal(err)
 	}

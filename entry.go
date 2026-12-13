@@ -15,7 +15,7 @@ type Entry struct {
 	ValueSize uint32 //2 bytes
 }
 
-func Put(key, value string) ([]byte, error) {
+func Serialize(key, value string) ([]byte, error) {
 	ks := len(key)
 	if ks > math.MaxUint16 {
 		return nil, fmt.Errorf("the key %s has a higher value than the max allowed: %d", key, ks)
@@ -34,7 +34,7 @@ func Put(key, value string) ([]byte, error) {
 		ValueSize: uint32(vs),
 	}
 
-	buf := make([]byte, binary.Size(e), binary.Size(e)+ks+vs)
+	buf := make([]byte, binary.Size(e), binary.Size(e)+ks+vs) //We make the buffer of the size of the struct + the size of the key and the size of the value
 	_, err := binary.Encode(buf, binary.BigEndian, e)
 	if err != nil {
 		return nil, err
