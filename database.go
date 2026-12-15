@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -10,12 +11,37 @@ import (
 
 const mainFile = "001.data"
 
+type Options struct {
+	SyncOnPut   bool
+	MaxFileSize int64
+}
+
+type Option func(options *Options)
+
+func WithSyncOnPut(enabled bool) Option {
+	return func(options *Options) {
+		options.SyncOnPut = enabled
+	}
+}
+
+func WithMaxFileSize(size int64) Option {
+	return func(options *Options) {
+		options.MaxFileSize = size
+	}
+}
+
 type DB struct {
 	currentFile *os.File
 	keydir      KeyDir
+	options     Options
 }
 
-func Open(path string) (*DB, error) {
+func Open(path string, opts ...Option) (*DB, error) {
+	cfg := Options{SyncOnPut: false}
+	for _, opt := range opts {
+		opt(&cfg)
+	}
+
 	err := os.MkdirAll(path, 0700)
 	if err != nil {
 		return nil, err
@@ -25,17 +51,17 @@ func Open(path string) (*DB, error) {
 		return nil, err
 	}
 
-	db := &DB{currentFile: f, keydir: make(KeyDir)}
+	db := &DB{currentFile: f, keydir: make(KeyDir), options: cfg}
 	err = db.rebuildKeydir()
 	if err != nil {
-		return nil, err
+		return nil, errors.Join(err, f.Close())
 	}
 
 	return db, nil
 }
 
 func (db *DB) Close() error {
-	return db.currentFile.Close()
+	return errors.Join(db.Sync(), db.currentFile.Close())
 }
 
 func (db *DB) Put(key, value string) error {
@@ -55,6 +81,10 @@ func (db *DB) Put(key, value string) error {
 
 	valuePosition := fileSizeBeforeWrite + headerSize + int64(len(key))
 	db.keydir.update(key, mainFile, uint32(len(value)), valuePosition, timestamp)
+
+	if db.options.SyncOnPut {
+		return db.Sync()
+	}
 
 	return nil
 }
@@ -115,7 +145,15 @@ func (db *DB) Delete(key string) error {
 
 	delete(db.keydir, key)
 
+	if db.options.SyncOnPut {
+		return db.Sync()
+	}
+
 	return nil
+}
+
+func (db *DB) Sync() error {
+	return db.currentFile.Sync()
 }
 
 func (db *DB) write(v []byte) (int64, error) {
